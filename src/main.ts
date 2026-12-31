@@ -16,12 +16,12 @@ import { think } from './think';
 import { BUILT, check, keepFresh, renew, wasAtTable } from './update';
 import { NAMES, ORDERS, SIDES, answerText, cap, corner, deck as words, holdText, nameOf, pts, rankMany, rankName, sayText, suitName, theCard } from './words';
 
-interface Settings { deck: string; back: string; table: string; level: Level; sound: boolean; fast: boolean; tabs: boolean; talk: boolean; rules: Rules }
+interface Settings { deck: string; back: string; table: string; level: Level; sound: boolean; fast: boolean; /** Small letters in the corners of the cards. */ corners: boolean; talk: boolean; rules: Rules }
 interface Saved { s: State; /** Not dealt out on screen yet. */ opening: boolean; result: { score: HandScore | null } | null; level: Level; guide?: boolean; /** The final score card has been closed. */ seen?: boolean }
 const load = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T; } catch { return null; } };
 const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } };
 const got = load<Partial<Settings>>('mariglia:settings') ?? {};
-const set: Settings = { deck: 'genovesi1875', back: 'candelieri', table: 'pibiones', level: 'hard', sound: true, fast: false, tabs: true, talk: true, ...got, rules: { ...DEFAULT_RULES, ...got.rules } };
+const set: Settings = { deck: 'genovesi1875', back: 'candelieri', table: 'pibiones', level: 'hard', sound: true, fast: false, corners: false, talk: true, ...got, rules: { ...DEFAULT_RULES, ...got.rules } };
 const app = document.getElementById('app')!;
 let game: Saved | null = load<Saved>('mariglia:game');
 if (game && !(Array.isArray(game.s?.hands) && game.s.hands.length === 4 && Array.isArray(game.s.log))) game = null;
@@ -33,7 +33,7 @@ const apply = () => {
   if (!BACKS.some(b => b.id === set.back)) set.back = BACKS[0]!.id;
   words.french = d.french; words.queenHigh = (screen === 'table' && game ? game.s.rules : set.rules).queenHigh;
   root.style.setProperty('--edge', tb.edge); root.style.setProperty('--cloth', `url("${tableUrl(tb.id)}")`); root.style.setProperty('--back', `url("${backUrl(set.back)}")`); root.style.setProperty('--paper-img', `url("${new URL(`${import.meta.env.BASE_URL}paper.webp`, document.baseURI).href}")`);
-  root.classList.toggle('tabs', set.tabs); document.querySelector('meta[name=theme-color]')?.setAttribute('content', tb.edge); setSound(set.sound); store('mariglia:settings', set);
+  root.classList.toggle('tabs', set.corners); document.querySelector('meta[name=theme-color]')?.setAttribute('content', tb.edge); setSound(set.sound); store('mariglia:settings', set);
 };
 const save = () => store('mariglia:game', game);
 const aspect = () => deckById(set.deck).aspect;
@@ -52,35 +52,39 @@ const tab = (c: Card) => h('b', { class: `tab ${words.french ? 'f' : 'l'}${suit(
 /** Inline drawing, only ever from the fixed strings in this file. */
 function svg(box: string, inner: string, cls = ''): Element { const tp = document.createElement('template'); tp.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" class="${cls}" aria-hidden="true">${inner}</svg>`; return tp.content.firstElementChild!; }
 const icon = (d: string) => svg('0 0 24 24', `<g fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${d}</g>`);
-const ICONS = {
-  cards: '<rect x="3.500" y="6" width="9" height="15" rx="1.200" transform="rotate(-10 8 13)"/><rect x="11" y="4" width="9" height="15" rx="1.200" transform="rotate(8 15 12)" fill="var(--tile)"/>',
-  options: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
-  rules: '<path d="M12 6.500C10 5 7 4.600 3.500 5v13c3.500-.4 6.500 0 8.500 1.500c2-1.500 5-1.900 8.500-1.500V5C17 4.600 14 5 12 6.500zM12 6.500v13"/>',
-  credits: '<path d="M4 20c1-6 5-12 15-16c0 8-5 12-11 12M4 20l5-6"/>',
-  talk: '<path d="M4 5h16v11h-8l-5 4v-4H4zM8 9h8M8 12h5"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+const ICONS = { talk: '<path d="M4 5h16v11h-8l-5 4v-4H4zM8 9h8M8 12h5"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>' };
+/** Little figures as they are woven into Sardinian rugs, one square to a knot. */
+const KNOTS = {
+  candle: '..#.#.#.. .#######. ...###... ..#####.. .#.###.#. #..###..# ...###... ...###... .#######.', bird: '.##...... ###.....# .##....## .####.### .#######. ..#####.. ...##.... ...#.#... ..##.##..',
+  cards: '....#.... ...###... ..##.##.. .##.#.##. ##.###.## .##.#.##. ..##.##.. ...###... ....#....', comb: '#########  #.#.#.#.# #.#.#.#.# #.#.#.#.# ######### ..#####.. .##...##. .##...##. ..#####..'.replace('  ', ' '),
+  key: '..#####.. .##...##. .##...##. ..#####.. ....#.... ....###.. ....#.... ....###.. ....#....', star: '#...#...# .#..#..#. ..#.#.#.. ...###... #########  ...###... ..#.#.#.. .#..#..#. #...#...#'.replace('  ', ' '),
+  hand: '..#.#.#.. ..#.#.#.. #.#.#.#.. #.#####.. #.######. #########  .#######. ..#####.. ..#####..'.replace('  ', ' '),
 };
+const knot = (k: keyof typeof KNOTS) => svg('0 0 9 9', KNOTS[k].split(' ').map((l, y) => [...l].map((c, x) => (c === '#' ? `<path d="M${x + 0.04} ${y + 0.04}h.92v.92h-.92z"/>` : '')).join('')).join(''), 'knot') as unknown as Node;
 
 // ───────── title ─────────
 function home() {
   if (renew()) return;
   run++; screen = 'home'; apply(); app.replaceChildren();
-  const fan = h('div', { class: 'fan' }); ['d7', 'cK', 's7', 'bH', 'cA'].forEach((id, i) => { const e = mini(card(id)); e.style.transform = `translateX(-50%) rotate(${(i - 2) * 11.5}deg)`; fan.append(e); });
+  const crown = h('div', { class: 'crown' }); ['bH', 'cK', 'c7', 'sK', 'dL'].forEach((id, i) => { const e = mini(card(id)); e.style.transform = `translateX(-50%) rotate(${(i - 2) * 21}deg)`; e.style.zIndex = String(3 - Math.abs(i - 2)); crown.append(e); });
+  crown.append(h('img', { src: `${import.meta.env.BASE_URL}arms.svg`, alt: '', class: 'arms' }));
   const live = game && !(game.s.phase === 'matchOver' && game.seen), first = !game && !load('mariglia:taught');
   const start = () => { unlock(); game = { s: newMatch(set.rules, Math.random, set.talk), opening: true, result: null, level: set.level }; save(); table(true); };
   const learn = () => { unlock(); store('mariglia:taught', true); game = { s: newMatch({ ...DEFAULT_RULES, queenHigh: set.rules.queenHigh }, Math.random, true, guideDeck(), GUIDE_DEALER), opening: true, result: null, level: set.level, guide: true }; save(); table(true); };
   /** Starting anew would throw away a match in progress. */
   const sure = (go: () => void) => () => { if (!live || game!.s.phase === 'matchOver') return go(); ask(tr('Start again?', 'Ricominciare?'), tr('Your unfinished match will be lost.', 'La partita in corso andrà persa.'), tr('Start again', 'Ricomincia'), go); };
   const s = game?.s, note = s && live ? s.phase === 'matchOver' ? tr('The match is over: see how it ended', 'Partita finita: guarda com’è andata') : (s.phase === 'gameOver' || s.games[0] + s.games[1] ? tr(`Games ${s.games[0]} to ${s.games[1]}`, `Partite ${s.games[0]} a ${s.games[1]}`) : tr(`${s.totals[0]} to ${s.totals[1]}`, `${s.totals[0]} a ${s.totals[1]}`)) : '';
-  app.append(h('div', { class: 'home' },
-    h('div', { class: 'top' }, h('div', { class: 'label' }, h('img', { src: `${import.meta.env.BASE_URL}arms.svg`, alt: '', class: 'arms' }), h('h1', {}, 'Mariglia'), h('p', {}, tr('Four players, two sides, and plenty to say', 'In quattro, a coppie, e si può parlare'))), fan),
-    h('div', { class: 'menu' }, seg<Level>(tr('Computer players', 'Giocatori del computer'), [[tr('Easy', 'Facile'), 'easy'], [tr('Hard', 'Difficile'), 'hard']], set.level, v => { set.level = v; if (game) { game.level = v; save(); } }),
-      live && plaque(tr('Continue', 'Continua'), note, () => { unlock(); table(false); }),
-      first ? plaque(tr('Learn by playing', 'Impara giocando'), tr('A guided first hand', 'Una prima mano guidata'), learn) : null,
-      plaque(tr('New match', 'Nuova partita'), '', sure(start), !!live || first), !first && plaque(tr('Learn by playing', 'Impara giocando'), '', sure(learn), true),
-      h('nav', { class: 'tiles' }, tile(tr('Cards', 'Carte'), ICONS.cards, cards), tile(tr('Options', 'Opzioni'), ICONS.options, options), tile(tr('How to play', 'Regole'), ICONS.rules, rules), tile(tr('Credits', 'Crediti'), ICONS.credits, credits)))));
+  const teach = tr('Learn by playing', 'Impara giocando'), fresh = tr('New match', 'Nuova partita'), other = LANG === 'it' ? 'English' : 'Italiano';
+  // a candle of the Candelieri: cards for its crown, and the choices as ribbons flying from the pole
+  app.append(h('div', { class: 'home' }, h('div', { class: 'name' }, h('h1', {}, 'Mariglia'), h('p', {}, tr('Four players, two sides, and plenty to say', 'In quattro, a coppie, e si può parlare'))), crown,
+    h('nav', { class: 'pole' },
+      live ? ribbon('main', 'candle', tr('Continue', 'Continua'), note, () => { unlock(); table(false); }) : first ? ribbon('main', 'bird', teach, tr('A guided first hand', 'Una prima mano guidata'), learn) : ribbon('main', 'candle', fresh, '', sure(start)),
+      first || live ? ribbon('l green', 'candle', live ? tr('New match', 'Ricomincia') : tr('New match', 'Gioca'), '', sure(start)) : ribbon('l green', 'bird', tr('Learn', 'Impara'), '', sure(learn)),
+      live ? ribbon('r rose', 'bird', tr('Learn', 'Impara'), '', sure(learn)) : ribbon('r rose', 'hand', other, '', () => setLang(LANG === 'it' ? 'en' : 'it')),
+      ribbon('l indigo', 'cards', tr('Cards', 'Carte'), '', cards), ribbon('r wool', 'key', tr('How to play', 'Regole'), '', rules), ribbon('l wool', 'comb', tr('Options', 'Opzioni'), '', options), ribbon('r indigo', 'star', tr('Credits', 'Crediti'), '', credits)),
+    seg<Level>(tr('Computer players', 'Giocatori del computer'), [[tr('Easy', 'Facile'), 'easy'], [tr('Hard', 'Difficile'), 'hard']], set.level, v => { set.level = v; if (game) { game.level = v; save(); } })));
 }
-const plaque = (text: string, note: string, on: () => void, quiet = false) => h('button', { class: `plaque${quiet ? ' quiet' : ''}`, on }, h('b', {}, text), note ? h('small', {}, note) : null);
-const tile = (text: string, d: string, on: () => void) => h('button', { on }, icon(d) as unknown as Node, h('span', {}, text));
+const ribbon = (cls: string, k: keyof typeof KNOTS, text: string, note: string, on: () => void) => h('button', { class: `rib ${cls}`, on }, knot(k), h('span', {}, h('b', {}, text), note ? h('small', {}, note) : null));
 function seg<T>(label: string, opts: [string, T][], cur: T, pick: (v: T) => void) {
   const box = h('div', { class: 'seg', role: 'group', 'aria-label': label });
   opts.forEach(([text, v]) => box.append(h('button', { 'aria-pressed': v === cur, on: () => { pick(v); apply(); [...box.children].forEach((c, i) => c.setAttribute('aria-pressed', String(opts[i]![1] === v))); } }, text)));
@@ -108,8 +112,8 @@ function toggle(label: string, note: string, cur: boolean, f: (v: boolean) => vo
 }
 function cards() {
   const strip = (id: string) => { const d = deckById(id); return h('span', { class: 'strip' }, ...['c7', 'cK', 'sH', 'bL'].map(x => h('img', { src: `${import.meta.env.BASE_URL}decks/${id}/${fileOf(card(x), d.french, false)}.webp`, alt: '', draggable: 'false' }))); };
-  sheet(tr('Cards', 'Carte'), H(tr('Deck', 'Mazzo')), P(tr('You can change it at any time, even during a hand. The first three are old packs or made to look like one.', 'Puoi cambiarlo quando vuoi, anche durante una mano. I primi tre sono mazzi antichi, o fatti per sembrarlo.')), picker('decks', tr('Deck', 'Mazzo'), DECKS, () => set.deck, id => { set.deck = id; }, strip),
-    toggle(tr('Corner letters', 'Lettere negli angoli'), tr('A small tab on each card says what it is', 'Una linguetta dice che carta è'), set.tabs, v => { set.tabs = v; }),
+  sheet(tr('Cards', 'Carte'), H(tr('Deck', 'Mazzo')), P(tr('You can change it at any time, even during a hand. The first three are old packs, restored.', 'Puoi cambiarlo quando vuoi, anche durante una mano. I primi tre sono mazzi antichi, restaurati.')), picker('decks', tr('Deck', 'Mazzo'), DECKS, () => set.deck, id => { set.deck = id; }, strip),
+    toggle(tr('Corner letters', 'Lettere negli angoli'), tr('A small tab on each card says what it is', 'Una linguetta dice che carta è'), set.corners, v => { set.corners = v; }),
     H(tr('Card backs', 'Dorsi')), picker('grid', tr('Card backs', 'Dorsi'), BACKS, () => set.back, id => { set.back = id; }, id => h('img', { class: 'bk0', src: backUrl(id), alt: '', draggable: 'false' })),
     H(tr('Table', 'Tavolo')), picker('grid', tr('Table', 'Tavolo'), TABLES, () => set.table, id => { set.table = id; }, id => h('span', { class: 'cloth', style: `background-image:url("${tableUrl(id)}")` })));
 }
@@ -228,11 +232,11 @@ function layout(delay?: (c: Card) => number) {
     const hand = order(s.hands[0]!), w = g.hh * a, cols = hand.length > 5 ? 5 : Math.max(hand.length, 1);
     hand.forEach((c, i) => { const r = hand.length > 5 ? Math.floor(i / 5) : 1, n = r ? hand.length - (hand.length > 5 ? 5 : 0) : 5, k = i - (hand.length > 5 ? r * 5 : 0), up = pick === c, z = up ? 1.1 : 1, inRow = Math.min(cols, n); put(c, Math.min(Math.max((g.W - inRow * w - (inRow - 1) * GAP) / 2 + k * (w + GAP) - w * (z - 1) / 2, 2), g.W - w * z - 2), g.handY + r * (g.hh + GAP) - (up ? (r ? g.hh * 0.14 : 4) : 0), g.hh * z, true, up ? 69 : 50 + i); });
     const m = s.hands[2]!, mw = g.top * a, room = g.W - 2 * (g.top * a + 58), st = Math.min(mw * 0.6, (room - mw) / 9); m.forEach((c, i) => put(c, cx - (mw + st * (m.length - 1)) / 2 + i * st, 6, g.top, false, 10 + i));
-    for (const p of [1, 3]) { const l = s.hands[p]!, hi = g.by - g.ty - (tight ? 50 : 2 * (w0 / a + 24) + 34), d = Math.max(0, Math.min(g.sh * 0.34, (hi - g.sh) / 9)), y0 = g.cy - (g.sh + d * (l.length - 1)) / 2 + 9; l.forEach((c, i) => put(c, p === 1 ? g.W - g.sh * a - 6 : 6, y0 + i * d, g.sh, false, 10 + i)); }
+    for (const p of [1, 3]) { const l = s.hands[p]!, hi = g.by - g.ty - (tight ? 84 : 2 * (w0 / a + 24) + 34), d = Math.max(0, Math.min(g.sh * 0.34, (hi - g.sh) / 9)), y0 = g.cy - (g.sh + d * (l.length - 1)) / 2 + 14; l.forEach((c, i) => put(c, p === 1 ? g.W - g.sh * a - 6 : 6, y0 + i * d, g.sh, false, 10 + i)); }
   }
   els.forEach((e, c) => { e.style.visibility = done.has(c) ? '' : 'hidden'; });
   // names
-  const side = (p: Seat) => { const l = s.hands[p]!, hi = g.by - g.ty - (tight ? 50 : 2 * (w0 / a + 24) + 34), d = Math.max(0, Math.min(g.sh * 0.34, (hi - g.sh) / 9)); return g.cy - (g.sh + d * Math.max(0, l.length - 1)) / 2 - 12; };
+  const side = (p: Seat) => { const l = s.hands[p]!, hi = g.by - g.ty - (tight ? 84 : 2 * (w0 / a + 24) + 34), d = Math.max(0, Math.min(g.sh * 0.34, (hi - g.sh) / 9)); return g.cy - (g.sh + d * Math.max(0, l.length - 1)) / 2 - 7; };
   const at: [number, number][] = [[0, 0], [g.W, side(1)], [cx, g.top + 9], [0, side(3)]];
   tags.forEach((e, i) => { e.className = `tag${s.turn === i && s.phase === 'play' && !stock.length ? ' on' : ''}`; e.style.visibility = i ? '' : 'hidden'; e.textContent = NAMES[i]! + (s.dealer === i ? tr(' (dealer)', ' (mazzo)') : ''); if (i % 2 && s.dealer === i) e.textContent = `${NAMES[i]}\n${tr('dealer', 'mazzo')}`; const half = e.offsetWidth / 2 + 5; e.style.left = `${Math.min(Math.max(at[i]![0], half), g.W - half)}px`; e.style.top = `${at[i]![1] - (i % 2 && s.dealer === i ? 18 : 0)}px`; });
   pileTags.forEach((e, i) => { const n = s.tricks[i as 0 | 1]; e.hidden = !n || !!stock.length; e.textContent = tr(`${n} trick${n === 1 ? '' : 's'}`, `${n} pres${n === 1 ? 'a' : 'e'}`); e.style.left = i ? '' : `${in0 - 2}px`; e.style.right = i ? `${tight ? 64 : 6}px` : ''; e.style.top = `${i ? py[1]! : py[0]! - 22}px`; e.style.height = `${w0 / a + 22}px`; e.dataset.side = String(i); });

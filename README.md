@@ -12,13 +12,14 @@ Rules follow [pagat.com](https://www.pagat.com/manille/mariglia.html) and Zach S
 
 ## License
 
-The code is GPL-3.0, see `LICENSE`. **The card art is not:** each deck in `public/decks` keeps its own terms, and two of them allow non-commercial use only.
+The code is GPL-3.0, see `LICENSE`. **The card art is not:** each deck in `public/decks` keeps its own terms, and some allow non-commercial use only.
 
 | Folder | From | Terms |
 | --- | --- | --- |
 | `genovesi1875`, `backs/scozzese` | Daveluy, Bruges, about 1875 to 1880. Source [gallica.bnf.fr](https://gallica.bnf.fr/ark:/12148/btv1b10532624j.item) / Bibliothèque nationale de France | Non-commercial reuse, with this credit |
 | `napoletane1875`, `backs/reale` | Luigi Pignalosa, Naples, before 1875. [© The Trustees of the British Museum](https://www.britishmuseum.org/collection/object/P_1875-1211-172-211). Shared under a Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) licence | CC BY-NC-SA 4.0, these cleaned versions too |
-| `sarde`, `sardeantica` | [GattoFigaro](https://commons.wikimedia.org/wiki/File:Carte_sarde.jpg), via [briscola-godot](https://github.com/mvisosky/briscola-godot) | CC BY-SA 4.0, the aged version too |
+| `sarde1810` | Engraved and published by José Martínez de Castro, Madrid, 1810. From the facsimile by Heraclio Fournier, Vitoria, scanned by [Atlas de Naipes](https://en.atlasdenaipes.com/2026/07/fournier-baraja-neoclasica-1810.html) | No terms given: ask Atlas de Naipes before reusing |
+| `sarde` | [GattoFigaro](https://commons.wikimedia.org/wiki/File:Carte_sarde.jpg), via [briscola-godot](https://github.com/mvisosky/briscola-godot) | CC BY-SA 4.0 |
 | `genovesi` | Abjiklam, [Chkobba](https://commons.wikimedia.org/wiki/Category:Chkobba) | Courts CC BY-SA 4.0, number cards CC0 |
 | `napoletane` | [Florixc](https://commons.wikimedia.org/wiki/File:Carte_napoletane_al_completo.jpg), via [MLTavolo](https://github.com/marco90-cyber/mltavolo) | Public domain |
 

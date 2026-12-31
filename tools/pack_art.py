@@ -6,7 +6,7 @@ def put(src, dst, w, q):
     im = Image.open(src); im = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
     if im.width > w: im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
     dst.parent.mkdir(parents=True, exist_ok=True); im.save(dst, 'WEBP', quality=q, method=6)
-for d in ('genovesi1875', 'napoletane1875', 'sardeantica'):
+for d in ('genovesi1875', 'napoletane1875', 'sarde1810'):
     for f in sorted((art / 'decks' / d).glob('*.webp')): put(f, out / 'decks' / d / f.name, 500, 80)
 for d in ('genovesi', 'sarde', 'napoletane'):
     for s in 'dcsb':

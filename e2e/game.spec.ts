@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 const shot = (p: Page, n: string) => p.screenshot({ path: `shots/${n}.png` });
-const IT = { ask: 'Chiedi', cards: 'Carte', options: 'Opzioni', rules: 'Regole', credits: 'Crediti', start: 'Nuova partita', done: 'Fine', cont: /Continua/, talk: /Si parla/ }, EN = { ask: 'Ask', cards: 'Cards', options: 'Options', rules: 'How to play', credits: 'Credits', start: 'New match', done: 'Done', cont: /Continue/, talk: /Table talk/ };
+const IT = { ask: 'Chiedi', cards: 'Carte', options: 'Opzioni', rules: 'Regole', credits: 'Crediti', start: 'Gioca', done: 'Fine', cont: /Continua/, talk: /Si parla/ }, EN = { ask: 'Ask', cards: 'Cards', options: 'Options', rules: 'How to play', credits: 'Credits', start: 'New match', done: 'Done', cont: /Continue/, talk: /Table talk/ };
 const state = (p: Page) => p.evaluate(() => { const g = (window as any).mariglia.game; return { phase: g.s.phase, hand: g.s.hands[0].length, result: !!g.result, points: g.s.points }; });
 const seen = new Set<string>();
 const once = async (p: Page, n: string) => { if (seen.has(n)) return; seen.add(n); await p.waitForTimeout(420); await shot(p, n); };
@@ -31,8 +31,8 @@ for (const [name, width, height, locale] of [['iphone', 393, 852, 'en-US'], ['sa
   const ctx = await browser.newContext({ viewport: { width, height }, locale, deviceScaleFactor: 2, hasTouch: true, baseURL: 'http://127.0.0.1:4173' }), p = await ctx.newPage(), T = locale === 'it-IT' ? IT : EN, errors: string[] = [];
   p.on('pageerror', e => errors.push(String(e))); p.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
   await p.goto('/#test'); await p.waitForTimeout(500); await shot(p, `${name}-home`); expect(await p.evaluate(() => { const e = document.querySelector('.home')!; return e.scrollHeight - e.clientHeight; })).toBeLessThanOrEqual(1);
-  for (const s of [T.cards, T.options, T.rules, T.credits]) { await p.locator('.tiles').getByText(s, { exact: true }).click(); await p.waitForTimeout(350); await shot(p, `${name}-page-${s.replace(/ /g, '')}`); expect(await p.evaluate(() => document.querySelector('.sheet')!.scrollWidth <= innerWidth)).toBe(true); if (s === T.options) await p.getByRole('switch').nth(1).click(); await p.getByRole('button', { name: T.done, exact: true }).click(); }
-  await p.getByRole('button', { name: T.start }).click(); let hands = 0;
+  for (const s of [T.cards, T.options, T.rules, T.credits]) { await p.locator('.pole').getByText(s, { exact: true }).click(); await p.waitForTimeout(350); await shot(p, `${name}-page-${s.replace(/ /g, '')}`); expect(await p.evaluate(() => document.querySelector('.sheet')!.scrollWidth <= innerWidth)).toBe(true); if (s === T.options) await p.getByRole('switch').nth(1).click(); await p.getByRole('button', { name: T.done, exact: true }).click(); }
+  await p.getByRole('button', { name: T.start, exact: true }).click(); let hands = 0;
   for (; hands < 40; hands++) {
     const r = await playHand(p, name); const s = await state(p); if (s.points[0] + s.points[1]) { expect(r.played).toBe(10); expect(s.points[0] + s.points[1]).toBe(70); } await p.waitForTimeout(200); await once(p, `${name}-score`);
     if (s.phase === 'matchOver') break; await p.locator('[data-next]').click();
@@ -59,7 +59,7 @@ test('face-up dealing, no talk, and every deck and table', async ({ page: p }) =
   for (let i = 0; i < 12 && !seen.has('faceup-face'); i++) { await p.evaluate(() => (window as any).mariglia.home()); await p.getByRole('button', { name: 'New match' }).click(); if (await p.getByRole('button', { name: 'Start again' }).count()) await p.getByRole('button', { name: 'Start again' }).click(); if (await p.evaluate(() => (window as any).mariglia.game.s.dealer) !== 0) continue; await playHand(p, 'faceup'); await once(p, 'faceup-score'); }
   expect(seen.has('faceup-reveal')).toBe(true);
   await p.evaluate(() => { const m = (window as any).mariglia; m.set.rules.faceUp = false; m.set.talk = false; m.apply(); m.game = null; m.home(); }); await p.getByRole('button', { name: 'New match' }).click(); await p.waitForSelector('.what.on, .sheet.points', { timeout: 40_000 }); await expect(p.locator('[data-act=talk], [data-act=said]')).toHaveCount(0); expect(await p.evaluate(() => (window as any).mariglia.game.s.said.length)).toBe(0);
-  for (const [d, t] of [['sardeantica', 'orbace'], ['napoletane1875', 'pelosa'], ['genovesi', 'saccargia'], ['sarde', 'granito'], ['napoletane', 'sughero']]) { await p.evaluate(([a, b]) => { const m = (window as any).mariglia; m.set.deck = a; m.set.table = b; m.apply(); m.table(false); }, [d, t]); await p.waitForTimeout(700); await shot(p, `deck-${d}`); expect(await p.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.fc img')].every(i => i.naturalWidth > 0))).toBe(true); }
+  for (const [d, t] of [['sarde1810', 'orbace'], ['napoletane1875', 'pelosa'], ['genovesi', 'saccargia'], ['sarde', 'granito'], ['napoletane', 'sughero']]) { await p.evaluate(([a, b]) => { const m = (window as any).mariglia; m.set.deck = a; m.set.table = b; m.apply(); m.table(false); }, [d, t]); await p.waitForTimeout(700); await shot(p, `deck-${d}`); expect(await p.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.fc img')].every(i => i.naturalWidth > 0))).toBe(true); }
 });
 test('works offline', async ({ page: p, context }) => {
   await p.goto('/'); await p.evaluate(async () => { await navigator.serviceWorker.ready; }); await p.waitForTimeout(500); await context.setOffline(true); await p.reload(); await p.getByRole('button', { name: 'New match' }).click(); await p.waitForSelector('.what.on, [data-ans], .sheet.points', { timeout: 60_000 });
@@ -71,6 +71,7 @@ test('after the review: a finished match waits to be seen, presets, stale talk, 
   await p.getByRole('button', { name: 'Options' }).click(); await p.getByRole('switch', { name: /Table talk/ }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click(); await expect(p.locator('.mute')).toHaveCount(0); await p.getByRole('button', { name: 'Maniglia' }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click();
   await p.keyboard.press('Escape'); await expect(p.locator('.sheet')).toHaveCount(0);
   await p.evaluate(() => { const m = (window as any).mariglia; m.set.deck = 'genovesi1875'; m.apply(); }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 });
+  expect(await p.evaluate(() => getComputedStyle(document.querySelector('.card.up .tab')!).display)).toBe('none'); // no corner letters unless asked for
   // face-down cards say nothing
   expect(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(e => !e.classList.contains('up') && e.getAttribute('aria-hidden') !== 'true').length)).toBe(0);
   // playing with the Talk tray open closes it
