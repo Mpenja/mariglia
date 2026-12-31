@@ -1,6 +1,7 @@
 import { DEFAULT_RULES, card, dealFaceUp, finishHand, legal, newMatch, play, type Rules, type Say, type State } from '../src/engine';
 import { answers, holds, maySpeak, obey, options, reply, speak } from '../src/talk';
 import { cost, facts, guess, seen } from '../src/know';
+import { holdText } from '../src/words';
 import { rng } from './util';
 const C = (t: string) => t.split(' ').filter(Boolean).map(card);
 /** A state with these hands (seat 0 first). */
@@ -81,4 +82,12 @@ test('imagined deals fit everything that is known', () => {
     const me = x.turn, f = facts(x, me), g = guess(x, me, r); expect(g[me]).toEqual(x.hands[me]); g.forEach((h, p) => expect(h.length).toBe(x.hands[p]!.length)); expect(new Set([...g.flat(), ...seen(x)]).size).toBe(40); n++; if ([0, 1, 2, 3].every(p => p === me || cost(f, p, g[p]!) === 0)) good++;
   }); }
   expect(good / n).toBeGreaterThan(0.98);
+});
+test('being in charge doesn’t cancel another order given in the same turn', () => {
+  const s = set(['d7 c2', 'd4 c3', 'd3 dA', 'd5 c4'], 's'); speak(s, ORDER('load')); speak(s, ORDER('charge')); play(s, card('d7')); play(s, card('d4')); expect(obey(s, legal(s.hands[2]!, s.trick, s.trump, 2))).toEqual(C('dA'));
+});
+test('Said so far never claims a wrong number of sevens when the 7 of trumps was kept quiet', () => {
+  for (const [hand, ans, text] of [['s7 c7', 1, 'At most 1 seven left'], ['s7 c7 d7', 2, '1 or 2 sevens left'], ['s7 c4', 0, 'No sevens left']] as const) {
+    const s = set(['c2 d2', 'c3 d3', hand, 'c5 d5'], 's', 0, { hide7: true }); speak(s, { t: 'ask', k: 'rank', x: 9 }); reply(s, ans); s.log.push({ seat: 2, card: card('s7') }); expect(holdText(holds(s, 2)[0]!)).toBe(text);
+  }
 });

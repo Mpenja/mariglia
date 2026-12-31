@@ -4,3 +4,4 @@ dist-page
 test-results
 playwright-report
 __pycache__
+shots

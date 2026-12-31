@@ -30,5 +30,5 @@ export function keepFresh(isSafe: () => boolean, atTable: () => boolean) {
   sw.addEventListener('controllerchange', () => { if (first) { first = false; return; } ready = true; if (safe()) renew(); });
   starting = sw.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' }).then(r => { reg = r; last = Date.now(); }).catch(() => {});
   const back = () => { if (document.visibilityState !== 'visible') return; if (!renew(atTable())) void look(); };
-  document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); addEventListener('online', back); setInterval(back, 30 * 60_000);
+  document.addEventListener('visibilitychange', back); addEventListener('pageshow', back); const only = () => { if (document.visibilityState === 'visible') void look(); }; addEventListener('online', only); setInterval(only, 30 * 60_000);
 }

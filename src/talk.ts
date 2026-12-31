@@ -61,13 +61,14 @@ export function holds(s: State, p: Seat): Hold[] {
 export function obey(s: State, cards: Card[]): Card[] {
   const me = s.turn, mate = partner(me), now = s.log.length, start = now - s.trick.length;
   const some = (l: Card[]) => (l.length ? l : null), best = s.trick.length ? s.trick[winnerOf(s.trick, s.trump)]! : null;
+  let standing = false;
   for (let i = s.said.length; i--;) {
-    const d = s.said[i]!, y = d.say; if (d.seat !== mate || y.t !== 'order') continue;
+    const d = s.said[i]!, y = d.say; if (d.seat !== mate || y.t !== 'order' || (standing && y.k === 'charge')) continue;
     let l: Card[] | null = null;
     if (y.k === 'charge') {
       if (best) { if (best.seat === mate && cards.some(c => !beats(c, best.card, s.trump))) l = cards.filter(c => !beats(c, best.card, s.trump)); }
       else { let j = s.log.length - 4; for (; j >= 0 && s.log[j]!.seat !== mate; j -= 4); if (j >= 0) l = some(cards.filter(c => suit(c) === suit(s.log[j]!.card))); }
-      return l ?? cards; // a standing order, so nothing older matters
+      if (l) cards = l; standing = true; continue; // it holds all hand, alongside any order for this one trick
     }
     if (y.k === 'lead') { if (d.at >= start - 4 && d.at < start && !s.trick.length) l = some(cards.filter(c => suit(c) === y.x)); }
     else if (d.at >= start) {

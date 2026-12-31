@@ -32,11 +32,11 @@ export function sayText(y: Say, ans?: number): string {
 /** The partner's answer to a question. */
 export const answerText = (y: Say, n: number): string => (y.k === 'have' ? (n ? tr('Yes, I do.', 'Sì, ce l’ho.') : tr('No, I don’t.', 'No.')) : y.k === 'points' ? (n ? `${cap(pts(n))}.` : tr('No points.', 'Neanche un punto.')) : n ? `${cap(y.k === 'count' ? ofSuit(n, y.x) : ofRank(n, (y as { x: number }).x))}.` : y.k === 'count' ? tr(`No ${suitName(y.x)}.`, `Niente ${suitName(y.x)}.`) : tr('None.', y.k === 'rank' && (y.x === 5 || y.x === 6) && court(y.x) === 'queen' ? 'Nessuna.' : 'Nessuno.'));
 export const ORDERS: Record<'win' | 'trump' | 'load' | 'low' | 'charge', { say: string; what: string }> = {
-  win: { say: tr('Win it!', 'Prendi!'), what: tr('Take this trick if you can', 'Prendi questa mano, se puoi') },
+  win: { say: tr('Win it!', 'Prendi!'), what: tr('Take this trick if you can', 'Fai questa presa, se puoi') },
   trump: { say: tr('Trump it!', 'Taglia!'), what: tr('Play a trump, if the rules let you', 'Gioca un trionfo, se le regole lo permettono') },
   load: { say: tr('Give me points!', 'Carica!'), what: tr('Play your most valuable card', 'Gioca la carta che vale di più') },
   low: { say: tr('Play low!', 'Liscio!'), what: tr('Play your lowest card', 'Gioca la carta più bassa') },
-  charge: { say: tr('I’m in charge.', 'Comando io.'), what: tr('For the rest of the hand: return the suits I lead, and leave me the tricks I’m winning', 'Fino alla fine: torna nei semi che gioco e lasciami le prese che sto vincendo') },
+  charge: { say: tr('I’m in charge.', 'Comando io.'), what: tr('For the rest of the hand: return the suits I lead, and leave me the tricks I’m winning', 'Fino alla fine della mano: rigioca i semi con cui apro e lasciami le prese che sto vincendo') },
 };
 /** What is known about a player's hand, brought up to date. */
 export function holdText(h: Hold): string {
@@ -44,6 +44,7 @@ export function holdText(h: Hold): string {
   if (h.k === 'have') return n ? tr(`Has ${theCard(h.x)}`, `Ha ${theCard(h.x)}`) : tr(`Doesn’t have ${theCard(h.x)}`, `Non ha ${theCard(h.x)}`);
   if (h.k === 'points') return tr(`${cap(pts(n))} left in hand`, `${cap(pts(n))} ancora in mano`);
   if (h.k === 'count') return n ? tr(`${ofSuit(n, h.x)} left`, `Ancora ${ofSuit(n, h.x)}`) : tr(`Out of ${suitName(h.x)}`, `Niente più ${suitName(h.x)}`);
-  return (n ? tr(`${ofRank(n, h.x)} left`, `Ancora ${ofRank(n, h.x)}`) : tr(`No ${rankMany(h.x)} left`, `Niente ${rankMany(h.x)}`)) + ('maybe' in h && h.maybe ? tr(', perhaps not counting the 7 of trumps', ', forse senza contare il 7 di trionfo') : '');
+  if ('maybe' in h && h.maybe === 'was' && h.n >= 0) return n ? tr(`${n} or ${n + 1} sevens left`, `Ancora ${n} o ${n + 1} sette`) : tr('At most 1 seven left', 'Al massimo ancora un sette');
+  return (n ? tr(`${ofRank(n, h.x)} left`, `Ancora ${ofRank(n, h.x)}`) : tr(`No ${rankMany(h.x)} left`, `Niente ${rankMany(h.x)}`)) + ('maybe' in h && h.maybe === 'top' ? tr(', perhaps not counting the 7 of trumps', ', forse senza contare il 7 di trionfo') : '');
 }
 export const mateOf = (p: Seat) => NAMES[partner(p)]!;

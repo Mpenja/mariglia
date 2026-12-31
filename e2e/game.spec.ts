@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-const shot = (p: Page, n: string) => p.screenshot({ path: `test-results/shots/${n}.png` });
+const shot = (p: Page, n: string) => p.screenshot({ path: `shots/${n}.png` });
 const IT = { ask: 'Chiedi', cards: 'Carte', options: 'Opzioni', rules: 'Regole', credits: 'Crediti', start: 'Nuova partita', done: 'Fine', cont: /Continua/, talk: /Si parla/ }, EN = { ask: 'Ask', cards: 'Cards', options: 'Options', rules: 'How to play', credits: 'Credits', start: 'New match', done: 'Done', cont: /Continue/, talk: /Table talk/ };
 const state = (p: Page) => p.evaluate(() => { const g = (window as any).mariglia.game; return { phase: g.s.phase, hand: g.s.hands[0].length, result: !!g.result, points: g.s.points }; });
 const seen = new Set<string>();
@@ -64,4 +64,22 @@ test('face-up dealing, no talk, and every deck and table', async ({ page: p }) =
 test('works offline', async ({ page: p, context }) => {
   await p.goto('/'); await p.evaluate(async () => { await navigator.serviceWorker.ready; }); await p.waitForTimeout(500); await context.setOffline(true); await p.reload(); await p.getByRole('button', { name: 'New match' }).click(); await p.waitForSelector('.what.on, [data-ans], .sheet.points', { timeout: 60_000 });
   expect(await p.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.fc img')].filter(i => i.naturalWidth > 0).length)).toBe(40);
+});
+test('after the review: a finished match waits to be seen, presets, stale talk, and screen readers', async ({ page: p }) => {
+  await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; m.apply(); });
+  // presets keep the talk options in step
+  await p.getByRole('button', { name: 'Options' }).click(); await p.getByRole('switch', { name: /Table talk/ }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click(); await expect(p.locator('.mute')).toHaveCount(0); await p.getByRole('button', { name: 'Maniglia' }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click();
+  await p.keyboard.press('Escape'); await expect(p.locator('.sheet')).toHaveCount(0);
+  await p.evaluate(() => { const m = (window as any).mariglia; m.set.deck = 'genovesi1875'; m.apply(); }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 });
+  // face-down cards say nothing
+  expect(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(e => !e.classList.contains('up') && e.getAttribute('aria-hidden') !== 'true').length)).toBe(0);
+  // playing with the Talk tray open closes it
+  await p.locator('[data-act=talk]').click(); await expect(p.locator('.tray')).toBeVisible(); await p.evaluate(() => { const c = document.querySelector<HTMLElement>('[data-card=c3]')!; c.click(); c.click(); }); await p.waitForTimeout(200); await expect(p.locator('.tray.talk')).toHaveCount(0);
+  // left at the very end, the match is still there to be seen, until its score card has been closed
+  await p.evaluate(() => { const m = (window as any).mariglia, s = m.game.s; m.home(); s.phase = 'matchOver'; s.gameWinner = 0; s.games = [2, 0]; s.totals = [37, 9]; m.game.result = { score: null }; m.game.opening = false; m.home(); });
+  await p.getByRole('button', { name: /Continue/ }).click(); await expect(p.locator('.sheet.points')).toBeVisible(); await p.getByRole('button', { name: 'Menu', exact: true }).click(); await expect(p.getByRole('button', { name: /Continue/ })).toHaveCount(0);
+});
+test('winning', async ({ page: p }) => {
+  await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 });
+  await p.evaluate(() => { const m = (window as any).mariglia, s = m.game.s; m.home(); s.phase = 'matchOver'; s.gameWinner = 0; s.games = [2, 1]; s.totals = [37, 9]; m.table(false); }); await p.waitForSelector('.ending'); await p.waitForTimeout(1350); await shot(p, 'win'); await p.waitForSelector('.go-on:not([disabled])'); await p.locator('.go-on').click(); await expect(p.locator('.sheet.points')).toContainText('You two win the match'); await shot(p, 'win-score');
 });
