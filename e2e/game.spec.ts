@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 const shot = (p: Page, n: string) => p.screenshot({ path: `shots/${n}.png` });
 const IT = { ask: 'Chiedi', cards: 'Carte', options: 'Opzioni', rules: 'Regole', credits: 'Crediti', start: 'Gioca', done: 'Fine', cont: /Continua/, talk: /Si parla/ }, EN = { ask: 'Ask', cards: 'Cards', options: 'Options', rules: 'How to play', credits: 'Credits', start: 'New match', done: 'Done', cont: /Continue/, talk: /Table talk/ };
 const state = (p: Page) => p.evaluate(() => { const g = (window as any).mariglia.game; return { phase: g.s.phase, hand: g.s.hands[0].length, result: !!g.result, points: g.s.points }; });
+const lesson = async (p: Page, which = 'mariglia') => { await p.getByRole('button', { name: /Play a guided hand/ }).click(); await p.locator(`[data-game=${which}]`).click(); };
 const seen = new Set<string>();
 const once = async (p: Page, n: string) => { if (seen.has(n)) return; seen.add(n); await p.waitForTimeout(420); await shot(p, n); };
 /** Does whatever the game asks, by tapping, the way a person would. Stops at the score card. */
@@ -45,13 +46,13 @@ for (const [name, width, height, locale] of [['iphone', 393, 852, 'en-US'], ['sa
   expect(hands).toBeLessThan(40); await expect(p.locator('.sheet.points')).toBeVisible(); expect(errors).toEqual([]); await ctx.close();
 });
 test('the guided hand, from the question to the score', async ({ page: p }) => {
-  await p.goto('/#test'); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('[data-act=talk]', { timeout: 30_000 }); await expect(p.locator('.coach')).toContainText('Tap Talk'); await once(p, 'guide-1');
+  await p.goto('/#test'); await lesson(p); await p.waitForSelector('[data-act=talk]', { timeout: 30_000 }); await expect(p.locator('.coach')).toContainText('Tap Talk'); await once(p, 'guide-1');
   await p.locator('[data-act=talk]').click(); await p.locator('[data-say=ask-have-c7]').click(); await expect(p.locator('.bubble')).toContainText('Yes, I do', { timeout: 6000 }); await expect(p.locator('.coach')).toContainText('She has it', { timeout: 6000 }); await expect(p.locator('.card.good')).toHaveAttribute('data-card', 'c3'); await once(p, 'guide-2');
   await p.locator('[data-act=said]').click(); await expect(p.locator('.tray')).toContainText('Has the 7 of hearts'); await once(p, 'guide-said'); await p.getByRole('button', { name: 'Close' }).click();
   await p.locator('.card.good').click(); await p.locator('.card.good, .card.pick').first().click(); await p.waitForSelector('.plus', { timeout: 20_000 }); expect((await state(p)).points[0]).toBeGreaterThanOrEqual(10); await playHand(p, 'guide', false); await once(p, 'guide-score');
 });
 test('hold a card to see it large, without playing it', async ({ page: p }) => {
-  await p.goto('/#test'); await p.evaluate(() => { (window as any).mariglia.set.fast = true; }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 }); await p.waitForTimeout(500);
+  await p.goto('/#test'); await p.evaluate(() => { (window as any).mariglia.set.fast = true; }); await lesson(p); await p.waitForSelector('.what.on', { timeout: 30_000 }); await p.waitForTimeout(500);
   const b = (await p.locator('[data-card=bK]').boundingBox())!; await p.mouse.move(b.x + 30, b.y + 40); await p.mouse.down(); await p.waitForTimeout(600); await expect(p.locator('.zoom')).toContainText('King of clubs'); await p.mouse.up(); await p.waitForTimeout(100); await expect(p.locator('.zoom')).toBeVisible(); await once(p, 'zoom'); await p.waitForTimeout(300); await p.locator('.zoom').click(); await expect(p.locator('.zoom')).toHaveCount(0); expect((await state(p)).hand).toBe(10); await expect(p.locator('.card.pick')).toHaveCount(0);
 });
 test('face-up dealing, no talk, and every deck and table', async ({ page: p }) => {
@@ -68,9 +69,9 @@ test('works offline', async ({ page: p, context }) => {
 test('after the review: a finished match waits to be seen, presets, stale talk, and screen readers', async ({ page: p }) => {
   await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; m.apply(); });
   // presets keep the talk options in step
-  await p.getByRole('button', { name: 'Options' }).click(); await p.getByRole('switch', { name: /Table talk/ }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click(); await expect(p.locator('.mute')).toHaveCount(0); await p.getByRole('button', { name: 'Maniglia' }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click();
+  await p.getByRole('button', { name: 'Options' }).click(); await p.getByRole('switch', { name: /Table talk/ }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click(); await expect(p.locator('.mute')).toHaveCount(0); await p.getByRole('button', { name: 'Maniglia', exact: true }).click(); await expect(p.locator('.mute')).toHaveCount(1); await p.getByRole('button', { name: 'Usual rules' }).click();
   await p.keyboard.press('Escape'); await expect(p.locator('.sheet')).toHaveCount(0);
-  await p.evaluate(() => { const m = (window as any).mariglia; m.set.deck = 'genovesi1875'; m.apply(); }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 });
+  await p.evaluate(() => { const m = (window as any).mariglia; m.set.deck = 'genovesi1875'; m.apply(); }); await lesson(p); await p.waitForSelector('.what.on', { timeout: 30_000 });
   expect(await p.evaluate(() => getComputedStyle(document.querySelector('.card.up .tab')!).display)).toBe('none'); // no corner letters unless asked for
   // face-down cards say nothing
   expect(await p.evaluate(() => [...document.querySelectorAll('.card')].filter(e => !e.classList.contains('up') && e.getAttribute('aria-hidden') !== 'true').length)).toBe(0);
@@ -81,6 +82,13 @@ test('after the review: a finished match waits to be seen, presets, stale talk, 
   await p.getByRole('button', { name: /Continue/ }).click(); await expect(p.locator('.sheet.points')).toBeVisible(); await p.getByRole('button', { name: 'Menu', exact: true }).click(); await expect(p.getByRole('button', { name: /Continue/ })).toHaveCount(0);
 });
 test('winning', async ({ page: p }) => {
-  await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; }); await p.getByRole('button', { name: /Learn by playing/ }).click(); await p.waitForSelector('.what.on', { timeout: 30_000 });
+  await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; }); await lesson(p); await p.waitForSelector('.what.on', { timeout: 30_000 });
   await p.evaluate(() => { const m = (window as any).mariglia, s = m.game.s; m.home(); s.phase = 'matchOver'; s.gameWinner = 0; s.games = [2, 1]; s.totals = [37, 9]; m.table(false); }); await p.waitForSelector('.ending'); await p.waitForTimeout(1350); await shot(p, 'win'); await p.waitForSelector('.go-on:not([disabled])'); await p.locator('.go-on').click(); await expect(p.locator('.sheet.points')).toContainText('You two win the match'); await shot(p, 'win-score');
+});
+test('the Maniglia lesson brings its own cards and rules, and gives yours back', async ({ page: p }) => {
+  await p.goto('/#test'); await p.evaluate(() => { const m = (window as any).mariglia; m.set.fast = true; m.set.deck = 'sarde1810'; m.apply(); }); await p.getByRole('button', { name: /Play a guided hand/ }).click(); await p.waitForTimeout(400); await shot(p, 'choose'); expect(await p.evaluate(() => { const n = document.querySelector('.note')!; return n.scrollWidth <= n.clientWidth; })).toBe(true);
+  await p.locator('[data-game=maniglia]').click(); await p.waitForSelector('.what.on', { timeout: 30_000 }); await expect(p.locator('.coach')).toContainText('nobody talks'); await expect(p.locator('[data-act=talk], [data-act=said]')).toHaveCount(0); expect(await p.locator('.card.up img').first().getAttribute('src')).toContain('napoletane1875'); await once(p, 'maniglia-1');
+  await playHand(p, 'maniglia'); await p.locator('[data-next]').click(); await p.waitForTimeout(500); expect(await p.evaluate(() => { const g = (window as any).mariglia.game; return [g.s.talk, g.s.rules.match, g.s.rules.turned]; })).toEqual([false, '35', 'six']); expect(await p.locator('.card img').first().getAttribute('src')).toContain('napoletane1875');
+  await p.getByRole('button', { name: 'Back to menu' }).click(); expect(await p.evaluate(() => (window as any).mariglia.set.deck)).toBe('sarde1810'); expect(await p.locator('.crown img').first().getAttribute('src')).toContain('sarde1810');
+  await p.getByRole('button', { name: 'Guided hand', exact: true }).click(); await p.locator('[data-game=mariglia]').click(); await p.getByRole('button', { name: 'Start again' }).click(); await p.waitForSelector('[data-act=talk]', { timeout: 30_000 }); expect(await p.locator('.card.up img').first().getAttribute('src')).toContain('genovesi1875');
 });

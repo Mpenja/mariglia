@@ -6,7 +6,7 @@ import { type Level, blind } from './ai';
 import { BACKS, backUrl } from './backs';
 import { DECKS, deckById, fileOf } from './decks';
 import { ENDING_MS, scene } from './ending';
-import { DEFAULT_RULES, type Card, type HandScore, type Match, type Played, type Rules, type Say, type Seat, type State, askFaceUp, card, cardId, dealFaceUp, finishHand, lastTrick, legal, newMatch, partner, play, rank, sideOf, startHand, suit, target, value, whyNot, winnerOf } from './engine';
+import { DEFAULT_RULES, MANIGLIA, type Card, type HandScore, type Match, type Played, type Rules, type Say, type Seat, type State, askFaceUp, card, cardId, dealFaceUp, finishHand, lastTrick, legal, newMatch, partner, play, rank, sideOf, startHand, suit, target, value, whyNot, winnerOf } from './engine';
 import { GUIDE_DEALER, guideDeck, tip } from './guide';
 import { LANG, setLang, tr } from './lang';
 import { setSound, sfx, unlock } from './sound';
@@ -17,7 +17,7 @@ import { BUILT, check, keepFresh, renew, wasAtTable } from './update';
 import { NAMES, ORDERS, SIDES, answerText, cap, corner, deck as words, holdText, nameOf, pts, rankMany, rankName, sayText, suitName, theCard } from './words';
 
 interface Settings { deck: string; back: string; table: string; level: Level; sound: boolean; fast: boolean; /** Small letters in the corners of the cards. */ corners: boolean; talk: boolean; rules: Rules }
-interface Saved { s: State; /** Not dealt out on screen yet. */ opening: boolean; result: { score: HandScore | null } | null; level: Level; guide?: boolean; /** The final score card has been closed. */ seen?: boolean }
+interface Saved { s: State; /** Not dealt out on screen yet. */ opening: boolean; result: { score: HandScore | null } | null; level: Level; guide?: boolean; /** The final score card has been closed. */ seen?: boolean; /** A match begun as a lesson brings its own deck, and its own answer to whether there is talk. */ deck?: string; talk?: boolean }
 const load = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T; } catch { return null; } };
 const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } };
 const got = load<Partial<Settings>>('mariglia:settings') ?? {};
@@ -27,16 +27,19 @@ let game: Saved | null = load<Saved>('mariglia:game');
 if (game && !(Array.isArray(game.s?.hands) && game.s.hands.length === 4 && Array.isArray(game.s.log))) game = null;
 let run = 0; // changes whenever the table is left, so old animations stop
 let screen: 'home' | 'table' = 'home';
-const face = (c: Card) => `${import.meta.env.BASE_URL}decks/${set.deck}/${fileOf(c, words.french, words.queenHigh)}.webp`;
+/** The deck on screen: yours, unless a lesson has brought its own. */
+const deckNow = () => (screen === 'table' && game?.deck) || set.deck;
+const talkNow = () => game?.talk ?? set.talk;
+const face = (c: Card) => `${import.meta.env.BASE_URL}decks/${deckNow()}/${fileOf(c, words.french, words.queenHigh)}.webp`;
 const apply = () => {
   const tb = tableById(set.table), d = deckById(set.deck), root = document.documentElement; set.table = root.dataset.table = tb.id; set.deck = d.id;
   if (!BACKS.some(b => b.id === set.back)) set.back = BACKS[0]!.id;
-  words.french = d.french; words.queenHigh = (screen === 'table' && game ? game.s.rules : set.rules).queenHigh;
+  words.french = deckById(deckNow()).french; words.queenHigh = (screen === 'table' && game ? game.s.rules : set.rules).queenHigh;
   root.style.setProperty('--edge', tb.edge); root.style.setProperty('--cloth', `url("${tableUrl(tb.id)}")`); root.style.setProperty('--back', `url("${backUrl(set.back)}")`); root.style.setProperty('--paper-img', `url("${new URL(`${import.meta.env.BASE_URL}paper.webp`, document.baseURI).href}")`);
   root.classList.toggle('tabs', set.corners); document.querySelector('meta[name=theme-color]')?.setAttribute('content', tb.edge); setSound(set.sound); store('mariglia:settings', set);
 };
 const save = () => store('mariglia:game', game);
-const aspect = () => deckById(set.deck).aspect;
+const aspect = () => deckById(deckNow()).aspect;
 
 type Kid = Node | string | null | false | undefined;
 function h(tag: string, props: Record<string, unknown> = {}, ...kids: Kid[]): HTMLElement {
@@ -70,17 +73,22 @@ function home() {
   crown.append(h('img', { src: `${import.meta.env.BASE_URL}arms.svg`, alt: '', class: 'arms' }));
   const live = game && !(game.s.phase === 'matchOver' && game.seen), first = !game && !load('mariglia:taught');
   const start = () => { unlock(); game = { s: newMatch(set.rules, Math.random, set.talk), opening: true, result: null, level: set.level }; save(); table(true); };
-  const learn = () => { unlock(); store('mariglia:taught', true); game = { s: newMatch({ ...DEFAULT_RULES, queenHigh: set.rules.queenHigh }, Math.random, true, guideDeck(), GUIDE_DEALER), opening: true, result: null, level: set.level, guide: true }; save(); table(true); };
+  const learn = (talk: boolean) => { unlock(); store('mariglia:taught', true); game = { s: newMatch(talk ? DEFAULT_RULES : MANIGLIA, Math.random, talk, guideDeck(talk), GUIDE_DEALER), opening: true, result: null, level: set.level, guide: true, talk, deck: talk ? 'genovesi1875' : 'napoletane1875' }; save(); table(true); };
+  const pickGame = () => {
+    const one = (id: string, talk: boolean, name: string, text: string, deck: string) => h('button', { class: 'game', 'data-game': id, on: () => { close(); sure(() => learn(talk))(); } }, h('span', { class: 'strip' }, ...['c7', 'cK', 'sH'].map(x => h('img', { src: `${import.meta.env.BASE_URL}decks/${deck}/${fileOf(card(x), deckById(deck).french, false)}.webp`, alt: '', draggable: 'false' }))), h('span', {}, h('b', {}, name), h('span', {}, text)));
+    const close = paper(tr('Which game?', 'Quale gioco?'), one('mariglia', true, 'Mariglia', tr('From Sardinia. You may ask your partner questions and give orders, but everyone hears. Two games out of three. Genoese cards.', 'Dalla Sardegna. Puoi fare domande e dare ordini al compagno, ma sentono tutti. Due partite su tre. Carte genovesi.'), 'genovesi1875'),
+      one('maniglia', false, 'Maniglia', tr('Its mainland cousin, from around Gaeta. No talking: you and your partner read each other by the cards. One game. Neapolitan cards.', 'La cugina del continente, dalle parti di Gaeta. Non si parla: tu e il compagno vi capite dalle carte. Una partita sola. Carte napoletane.'), 'napoletane1875'));
+  };
   /** Starting anew would throw away a match in progress. */
   const sure = (go: () => void) => () => { if (!live || game!.s.phase === 'matchOver') return go(); ask(tr('Start again?', 'Ricominciare?'), tr('Your unfinished match will be lost.', 'La partita in corso andrà persa.'), tr('Start again', 'Ricomincia'), go); };
   const s = game?.s, note = s && live ? s.phase === 'matchOver' ? tr('The match is over: see how it ended', 'Partita finita: guarda com’è andata') : (s.phase === 'gameOver' || s.games[0] + s.games[1] ? tr(`Games ${s.games[0]} to ${s.games[1]}`, `Partite ${s.games[0]} a ${s.games[1]}`) : tr(`${s.totals[0]} to ${s.totals[1]}`, `${s.totals[0]} a ${s.totals[1]}`)) : '';
-  const teach = tr('Learn by playing', 'Impara giocando'), fresh = tr('New match', 'Nuova partita'), other = LANG === 'it' ? 'English' : 'Italiano';
+  const teach = tr('Play a guided hand', 'Una mano guidata'), fresh = tr('New match', 'Nuova partita'), other = LANG === 'it' ? 'English' : 'Italiano';
   // a candle of the Candelieri: cards for its crown, and the choices as ribbons flying from the pole
   app.append(h('div', { class: 'home' }, h('div', { class: 'name' }, h('h1', {}, 'Mariglia'), h('p', {}, tr('Four players, two sides, and plenty to say', 'In quattro, a coppie, e si può parlare'))), crown,
     h('nav', { class: 'pole' },
-      live ? ribbon('main', 'candle', tr('Continue', 'Continua'), note, () => { unlock(); table(false); }) : first ? ribbon('main', 'bird', teach, tr('A guided first hand', 'Una prima mano guidata'), learn) : ribbon('main', 'candle', fresh, '', sure(start)),
-      first || live ? ribbon('l green', 'candle', live ? tr('New match', 'Ricomincia') : tr('New match', 'Gioca'), '', sure(start)) : ribbon('l green', 'bird', tr('Learn', 'Impara'), '', sure(learn)),
-      live ? ribbon('r rose', 'bird', tr('Learn', 'Impara'), '', sure(learn)) : ribbon('r rose', 'hand', other, '', () => setLang(LANG === 'it' ? 'en' : 'it')),
+      live ? ribbon('main', 'candle', tr('Continue', 'Continua'), note, () => { unlock(); table(false); }) : first ? ribbon('main', 'bird', teach, tr('Learn Mariglia or Maniglia', 'Impara Mariglia o Maniglia'), pickGame) : ribbon('main', 'candle', fresh, '', sure(start)),
+      first || live ? ribbon('l green', 'candle', live ? tr('New match', 'Ricomincia') : tr('New match', 'Gioca'), '', sure(start)) : ribbon('l green', 'bird', tr('Guided hand', 'Lezione'), '', pickGame),
+      live ? ribbon('r rose', 'bird', tr('Guided hand', 'Lezione'), '', pickGame) : ribbon('r rose', 'hand', other, '', () => setLang(LANG === 'it' ? 'en' : 'it')),
       ribbon('l indigo', 'cards', tr('Cards', 'Carte'), '', cards), ribbon('r wool', 'key', tr('How to play', 'Regole'), '', rules), ribbon('l wool', 'comb', tr('Options', 'Opzioni'), '', options), ribbon('r indigo', 'star', tr('Credits', 'Crediti'), '', credits)),
     seg<Level>(tr('Computer players', 'Giocatori del computer'), [[tr('Easy', 'Facile'), 'easy'], [tr('Hard', 'Difficile'), 'hard']], set.level, v => { set.level = v; if (game) { game.level = v; save(); } })));
 }
@@ -97,6 +105,12 @@ function sheet(title: string, ...kids: Kid[]) {
   const done = h('button', { class: 'done', on: () => { e.remove(); if (screen === 'home') home(); else { if (board) refresh(); back?.focus?.({ preventScroll: true }); } } }, tr('Done', 'Fine'));
   const e = h('section', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', {}, h('h1', {}, title), done), ...kids); app.append(e); done.focus({ preventScroll: true }); return e;
 }
+/** A small paper dialog. Returns what closes it. */
+function paper(title: string, ...kids: Kid[]) {
+  const back = document.activeElement as HTMLElement | null, close = () => { v.remove(); removeEventListener('keydown', esc); back?.focus?.({ preventScroll: true }); }, esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') close(); }; addEventListener('keydown', esc);
+  const v = h('div', { class: 'veil' }, h('div', { class: 'note', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title), ...kids, h('button', { class: 'big alt', on: close }, tr('Cancel', 'Annulla'))));
+  app.append(v); (v.querySelector('button') as HTMLElement).focus({ preventScroll: true }); return close;
+}
 function ask(title: string, text: string, yes: string, go: () => void) {
   const close = () => { v.remove(); removeEventListener('keydown', esc); }, esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') close(); }; addEventListener('keydown', esc);
   const v = h('div', { class: 'veil' }, h('div', { class: 'note', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', {}, title), h('p', {}, text), h('button', { class: 'big', on: () => { close(); go(); } }, yes), h('button', { class: 'big alt', on: close }, tr('Cancel', 'Annulla'))));
@@ -112,7 +126,7 @@ function toggle(label: string, note: string, cur: boolean, f: (v: boolean) => vo
 }
 function cards() {
   const strip = (id: string) => { const d = deckById(id); return h('span', { class: 'strip' }, ...['c7', 'cK', 'sH', 'bL'].map(x => h('img', { src: `${import.meta.env.BASE_URL}decks/${id}/${fileOf(card(x), d.french, false)}.webp`, alt: '', draggable: 'false' }))); };
-  sheet(tr('Cards', 'Carte'), H(tr('Deck', 'Mazzo')), P(tr('You can change it at any time, even during a hand. The first three are old packs, restored.', 'Puoi cambiarlo quando vuoi, anche durante una mano. I primi tre sono mazzi antichi, restaurati.')), picker('decks', tr('Deck', 'Mazzo'), DECKS, () => set.deck, id => { set.deck = id; }, strip),
+  sheet(tr('Cards', 'Carte'), H(tr('Deck', 'Mazzo')), P(tr('You can change it at any time, even during a hand. The first three are old packs, restored.', 'Puoi cambiarlo quando vuoi, anche durante una mano. I primi tre sono mazzi antichi, restaurati.')), picker('decks', tr('Deck', 'Mazzo'), DECKS, () => game?.deck ?? set.deck, id => { set.deck = id; if (game) { delete game.deck; save(); } }, strip),
     toggle(tr('Corner letters', 'Lettere negli angoli'), tr('A small tab on each card says what it is', 'Una linguetta dice che carta è'), set.corners, v => { set.corners = v; }),
     H(tr('Card backs', 'Dorsi')), picker('grid', tr('Card backs', 'Dorsi'), BACKS, () => set.back, id => { set.back = id; }, id => h('img', { class: 'bk0', src: backUrl(id), alt: '', draggable: 'false' })),
     H(tr('Table', 'Tavolo')), picker('grid', tr('Table', 'Tavolo'), TABLES, () => set.table, id => { set.table = id; }, id => h('span', { class: 'cloth', style: `background-image:url("${tableUrl(id)}")` })));
@@ -124,10 +138,10 @@ function version() {
 const MATCH: [string, Match][] = [[tr('Best of three, to 35', 'Due su tre, a 35'), 'bo3'], [tr('Best of three, decider to 45', 'Due su tre, bella a 45'), 'bo3d'], [tr('One game to 35', 'Una partita a 35'), '35'], [tr('One game to 45', 'Una partita a 45'), '45'], [tr('One game to 70', 'Una partita a 70'), '70'], [tr('One game to 71', 'Una partita a 71'), '71']];
 function options() {
   const body = h('div'), r = () => set.rules;
-  const fill = () => { body.classList.toggle('mute', !set.talk); body.replaceChildren(
+  const fill = () => { body.classList.toggle('mute', !talkNow()); body.replaceChildren(
     H(tr('Play', 'Gioco')), toggle(tr('Sound', 'Suoni'), '', set.sound, v => { set.sound = v; setSound(v); unlock(); }), toggle(tr('Faster play', 'Gioco veloce'), tr('Shorter pauses and speech', 'Pause e frasi più brevi'), set.fast, v => { set.fast = v; }),
     LAB(tr('Language', 'Lingua')), seg('Language / Lingua', [['English', 'en'], ['Italiano', 'it']], LANG, v => setLang(v as 'en' | 'it')),
-    H(tr('Table talk', 'La parlata')), toggle(tr('Table talk', 'Si parla'), tr('Applies from the next hand', 'Vale dalla prossima mano'), set.talk, v => { set.talk = v; body.classList.toggle('mute', !v); }),
+    H(tr('Table talk', 'La parlata')), toggle(tr('Table talk', 'Si parla'), tr('Applies from the next hand', 'Vale dalla prossima mano'), talkNow(), v => { set.talk = v; if (game) { delete game.talk; save(); } body.classList.toggle('mute', !v); }),
     h('div', { class: 'talkrules' }, P(tr('The rest apply from your next new match.', 'Il resto vale dalla prossima partita nuova.')),
       LAB(tr('Who may talk', 'Chi può parlare')), seg(tr('Who may talk', 'Chi può parlare'), [[tr('Side that led', 'Chi ha aperto'), 'lead'], [tr('Side that’s winning', 'Chi sta prendendo'), 'win']], r().who, v => { r().who = v as Rules['who']; }),
       LAB(tr('What may be said', 'Che cosa si può dire')), seg(tr('What may be said', 'Che cosa si può dire'), [[tr('Anything true', 'Tutto, se è vero'), true], [tr('Tournament', 'Da torneo'), false]], r().free, v => { r().free = v; }), h('p', { class: 'fine' }, tr('Tournament: only questions with a yes, no or number for an answer, and orders.', 'Da torneo: solo domande con risposta sì, no o un numero, e ordini.')),
@@ -138,11 +152,12 @@ function options() {
     LAB(tr('Turned-up card', 'La carta scoperta')), seg(tr('Turned-up card', 'La carta scoperta'), [[tr('Always scores', 'Vale sempre'), 'always'], [tr('Only 6 or more short', 'Solo se mancano 6'), 'six']], r().turned, v => { r().turned = v as Rules['turned']; }), h('p', { class: 'fine' }, tr('The second choice stops the dealer’s side from winning on a lucky card: it scores only if they are 6 or more points short of the target.', 'La seconda scelta evita vittorie per una carta fortunata: vale solo se a chi fa le carte mancano almeno 6 punti.')),
     toggle(tr('Dealing cards face up', 'Carte scoperte'), tr('The dealer may show the first card of a packet to an opponent, and must then do the same for the next player', 'Chi fa le carte può scoprire la prima carta a un avversario, e poi deve farlo anche al giocatore dopo'), r().faceUp, v => { r().faceUp = v; }),
     toggle(tr('Queen beats jack', 'La donna batte il fante'), tr('Genoese decks only', 'Solo con le carte genovesi'), r().queenHigh, v => { r().queenHigh = v; }),
-    H(tr('All at once', 'Tutto insieme')), h('button', { class: 'big alt', on: () => { Object.assign(set, { talk: false, deck: 'napoletane1875', rules: { ...DEFAULT_RULES, match: '35', turned: 'six' } }); apply(); fill(); flash(tr('Set to Maniglia', 'Impostata la Maniglia')); } }, 'Maniglia'), h('p', { class: 'fine' }, tr('The mainland cousin, as played near Gaeta: Neapolitan cards, no talk, one game to 35.', 'La cugina del continente, come si gioca vicino a Gaeta: carte napoletane, non si parla, una partita a 35.')),
-    h('button', { class: 'big alt', on: () => { Object.assign(set, { talk: true, rules: { ...DEFAULT_RULES } }); apply(); fill(); flash(tr('Back to the usual rules', 'Di nuovo le regole normali')); } }, tr('Usual rules', 'Regole normali')),
+    H(tr('All at once', 'Tutto insieme')), h('button', { class: 'big alt', on: () => { Object.assign(set, { talk: false, deck: 'napoletane1875', rules: { ...MANIGLIA } }); forget(); apply(); fill(); flash(tr('Set to Maniglia', 'Impostata la Maniglia')); } }, 'Maniglia'), h('p', { class: 'fine' }, tr('The mainland cousin, as played near Gaeta: Neapolitan cards, no talk, one game to 35.', 'La cugina del continente, come si gioca vicino a Gaeta: carte napoletane, non si parla, una partita a 35.')),
+    h('button', { class: 'big alt', on: () => { Object.assign(set, { talk: true, rules: { ...DEFAULT_RULES } }); forget(); apply(); fill(); flash(tr('Back to the usual rules', 'Di nuovo le regole normali')); } }, tr('Usual rules', 'Regole normali')),
     H(tr('Updates', 'Aggiornamenti')), version()); };
   fill(); sheet(tr('Options', 'Opzioni'), body);
 }
+const forget = () => { if (game) { delete game.deck; delete game.talk; save(); } };
 function flash(text: string) { const e = h('div', { class: 'flash', role: 'status' }, text); app.append(e); setTimeout(() => e.remove(), 1800); }
 /** The order of the cards, in a suit of the deck in use. */
 const orderStrip = (x: number) => h('div', { class: 'order' }, ...[9, 8, 7, 6, 5].map(r => h('div', {}, mini(x * 10 + r), h('b', {}, cap(rankName(r))), h('small', {}, pts(value(x * 10 + r))))), h('p', {}, tr('Then 6, 5, 4, 3 and 2, worth nothing. The Sardinians call them frilli.', 'Poi 6, 5, 4, 3 e 2, che non valgono niente: i frilli.')));
@@ -359,7 +374,7 @@ async function loop() {
     if (s.phase !== 'play' || !s.hands[s.turn]!.length) return endHand();
     if (s.pending) { layout(); if (partner(s.pending.seat) === 0) return answerTray(); const q = s.pending, n = aiAnswer(s); reply(s, n); save(); await bubble(partner(q.seat), answerText(q.say, n)); if (me !== run) return; continue; }
     if (s.turn === 0) { busy = false; coachSays(); layout(); return; }
-    coachSays(); layout(); const from = performance.now(), t = await think(blind(s, s.turn), game!.level, set.fast ? 160 : 280); if (me !== run) return;
+    coachSays(); layout(); const from = performance.now(), t = await think(blind(s, s.turn), game!.guide && s.turn === 2 ? 'hard' : game!.level, set.fast ? 160 : 280); if (me !== run) return;
     await wait(Math.max(0, 480 - (performance.now() - from))); if (me !== run) return;
     if (t.say && maySpeak(s)) { const p = s.turn; speak(s, t.say); save(); await bubble(p, sayText(t.say, s.said.at(-1)?.ans), 1200); if (me !== run) return; continue; }
     await move(t.card); if (me !== run) return;
@@ -403,7 +418,7 @@ function results() {
     P(!sc ? tr('The turned-up card reached the target, so the game ended before any play.', 'La carta scoperta ha raggiunto il punteggio: partita finita prima di giocare.') : gain[0] || gain[1] ? (game!.guide ? tr(`${side ? 'They' : 'You two'} took ${sc.points[side as 0 | 1]} of the 70 points. Only what goes over 35 counts, so ${side ? 'they' : 'you'} score ${gain[side]}.`, `${side ? 'Hanno' : 'Avete'} preso ${sc.points[side as 0 | 1]} punti su 70. Conta solo ciò che supera 35: ${side ? 'segnano' : 'segnate'} ${gain[side]}.`) : '') : tr('35 each: nobody scores.', '35 pari: non segna nessuno.')),
     h('div', { class: 'race' }, ...SIDES.flatMap((n, i) => { const f = h('i'); f.style.width = `${Math.min(100, T[i]! / goal * 100)}%`; return [h('div', {}, h('b', {}, n), h('b', {}, `${T[i]} / ${goal}`)), h('span', { class: i ? 'them' : '' }, f)]; })),
     bo3 ? h('p', { class: 'games' }, tr(`Games won: ${s.games[0]} to ${s.games[1]}`, `Partite vinte: ${s.games[0]} a ${s.games[1]}`)) : null,
-    h('button', { class: 'big', 'data-next': '1', on: () => { unlock(); const over = s.phase === 'matchOver'; game = over ? { s: newMatch(set.rules, Math.random, set.talk), opening: true, result: null, level: set.level } : { ...game!, opening: true, result: null, guide: false }; if (!over) startHand(s, Math.random, set.talk); save(); table(true); } }, s.phase === 'handOver' ? tr('Next hand', 'Prossima mano') : s.phase === 'gameOver' ? tr('Next game', 'Prossima partita') : tr('Play again', 'Gioca ancora')), h('button', { class: 'big alt', on: () => { if (s.phase === 'matchOver') { game!.seen = true; save(); } home(); } }, 'Menu'));
+    h('button', { class: 'big', 'data-next': '1', on: () => { unlock(); const over = s.phase === 'matchOver'; game = over ? game!.deck ? { ...game!, s: newMatch(s.rules, Math.random, talkNow()), opening: true, result: null, guide: false, seen: false } : { s: newMatch(set.rules, Math.random, set.talk), opening: true, result: null, level: set.level } : { ...game!, opening: true, result: null, guide: false }; if (!over) startHand(s, Math.random, talkNow()); save(); table(true); } }, s.phase === 'handOver' ? tr('Next hand', 'Prossima mano') : s.phase === 'gameOver' ? tr('Next game', 'Prossima partita') : tr('Play again', 'Gioca ancora')), h('button', { class: 'big alt', on: () => { if (s.phase === 'matchOver') { game!.seen = true; save(); } home(); } }, 'Menu'));
   app.append(e); (e.querySelector('[data-next]') as HTMLElement).focus({ preventScroll: true });
 }
 addEventListener('resize', () => { if (screen === 'table') layout(); });

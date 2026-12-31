@@ -23,6 +23,8 @@ export interface Rules {
   queenHigh: boolean;
 }
 export const DEFAULT_RULES: Rules = { match: 'bo3', turned: 'always', faceUp: false, who: 'lead', free: true, limit: 2, hide7: false, queenHigh: false };
+/** The mainland partnership game, as played near Gaeta. It is also played without talk. */
+export const MANIGLIA: Rules = { ...DEFAULT_RULES, match: '35', turned: 'six' };
 
 export const SUITS = 'dcsb', RANKS = '23456LHKA7';
 export const suit = (c: Card) => Math.floor(c / 10), rank = (c: Card) => c % 10;
